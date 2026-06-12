@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tetris Flow-State Experiment</title>
+  <style>
+    /* ============================================================
+       RESET & BASE
+    ============================================================ */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+      background: #1a1a2e;
+      color: #e0e0e0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* ============================================================
+       SCREENS  (all hidden except active)
+    ============================================================ */
+    .screen {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      min-height: 100vh;
+      padding: 2em 1em;
+    }
+
+    .card {
+      background: #16213e;
+      border: 1px solid #0f3460;
+      border-radius: 12px;
+      padding: 2.5em 3em;
+      max-width: 560px;
+      width: 100%;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+    }
+
+    h1 {
+      font-size: 1.8em;
+      color: #e94560;
+      margin-bottom: 0.3em;
+      letter-spacing: 0.02em;
+    }
+
+    h2 {
+      font-size: 1.3em;
+      color: #a8d8ea;
+      margin-bottom: 1.2em;
+    }
+
+    p { line-height: 1.65; margin-bottom: 1em; color: #c0c0c0; }
+
+    /* ============================================================
+       FORM ELEMENTS
+    ============================================================ */
+    .form-group {
+      margin-bottom: 1.2em;
+    }
+
+    label {
+      display: block;
+      font-size: 0.85em;
+      font-weight: 600;
+      color: #a8d8ea;
+      margin-bottom: 0.35em;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    input[type="text"],
+    input[type="number"],
+    select {
+      width: 100%;
+      padding: 0.65em 0.9em;
+      background: #0f3460;
+      border: 1px solid #1a4a80;
+      border-radius: 6px;
+      color: #e0e0e0;
+      font-size: 1em;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    input[type="text"]:focus,
+    input[type="number"]:focus,
+    select:focus { border-color: #e94560; }
+
+    select option { background: #0f3460; }
+
+    /* ============================================================
+       BUTTONS
+    ============================================================ */
+    .btn {
+      display: inline-block;
+      padding: 0.75em 2em;
+      border: none;
+      border-radius: 8px;
+      font-size: 1em;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.1s, box-shadow 0.2s;
+      letter-spacing: 0.03em;
+    }
+
+    .btn:active { transform: scale(0.97); }
+
+    .btn-primary {
+      background: #e94560;
+      color: #fff;
+      box-shadow: 0 4px 16px rgba(233,69,96,0.4);
+    }
+
+    .btn-primary:hover { box-shadow: 0 6px 20px rgba(233,69,96,0.6); }
+
+    .btn-secondary {
+      background: #0f3460;
+      color: #a8d8ea;
+      border: 1px solid #1a4a80;
+    }
+
+    .btn-secondary:hover { background: #1a4a80; }
+
+    /* ============================================================
+       SCREEN: WELCOME
+    ============================================================ */
+    #screen-welcome .subtitle {
+      font-size: 0.9em;
+      color: #7090a0;
+      margin-bottom: 2em;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    /* ============================================================
+       SCREEN: INSTRUCTIONS
+    ============================================================ */
+    .instruction-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.8em;
+      margin: 1.2em 0;
+    }
+
+    .instruction-item {
+      background: #0f3460;
+      border-radius: 8px;
+      padding: 0.8em 1em;
+      font-size: 0.9em;
+    }
+
+    .instruction-item .key {
+      font-weight: 700;
+      color: #e94560;
+      display: inline-block;
+      min-width: 2.5em;
+    }
+
+    .adaptive-note {
+      background: #0a2540;
+      border-left: 3px solid #e94560;
+      border-radius: 0 8px 8px 0;
+      padding: 0.8em 1em;
+      font-size: 0.88em;
+      color: #a8d8ea;
+      margin-bottom: 1.2em;
+    }
+
+    /* ============================================================
+       SCREEN: GAME
+    ============================================================ */
+    #screen-game {
+      flex-direction: row;
+      flex-wrap: wrap;
+      gap: 1.5em;
+      align-items: flex-start;
+      justify-content: center;
+      padding-top: 1.5em;
+    }
+
+    #tetris-wrap {
+      display: flex;
+      align-items: flex-start;
+      gap: 1em;
+    }
+
+    #canvas {
+      display: block;
+      background: #0a0a1a;
+      border: 2px solid #0f3460;
+      box-shadow: 0 0 24px rgba(168,216,234,0.15);
+    }
+
+    #side-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 0.8em;
+      min-width: 120px;
+    }
+
+    .side-box {
+      background: #0f3460;
+      border-radius: 8px;
+      padding: 0.7em 0.9em;
+      text-align: center;
+    }
+
+    .side-box .label {
+      font-size: 0.7em;
+      color: #7090a0;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin-bottom: 0.3em;
+    }
+
+    .side-box .value {
+      font-size: 1.4em;
+      font-weight: 700;
+      color: #a8d8ea;
+    }
+
+    #score-box .value  { color: #e94560; }
+    #level-box .value  { color: #f6c90e; }
+
+    #upcoming {
+      display: block;
+      margin: 0 auto;
+      background: #0a0a1a;
+    }
+
+    #screen-game-start {
+      display: flex;
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(10,10,26,0.85);
+      align-items: center;
+      justify-content: center;
+      z-index: 10;
+      flex-direction: column;
+      gap: 0.8em;
+    }
+
+    #screen-game-start p {
+      font-size: 1.1em;
+      color: #a8d8ea;
+      margin: 0;
+    }
+
+    #screen-game-start .press-space {
+      font-size: 1.4em;
+      font-weight: 700;
+      color: #e94560;
+      animation: pulse 1.5s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50%       { opacity: 0.4; }
+    }
+
+    #difficulty-bar-wrap {
+      width: 100%;
+      max-width: 320px;
+      margin-top: 0.5em;
+    }
+
+    #difficulty-label {
+      font-size: 0.75em;
+      color: #7090a0;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 0.3em;
+      text-align: center;
+    }
+
+    #difficulty-bar-bg {
+      width: 100%;
+      height: 6px;
+      background: #0f3460;
+      border-radius: 3px;
+      overflow: hidden;
+    }
+
+    #difficulty-bar {
+      height: 6px;
+      background: linear-gradient(90deg, #4caf50, #e94560);
+      border-radius: 3px;
+      transition: width 0.4s ease;
+      width: 30%;
+    }
+
+    /* ============================================================
+       SCREEN: QUESTIONNAIRE
+    ============================================================ */
+    .q-item {
+      margin-bottom: 1.6em;
+    }
+
+    .q-text {
+      font-size: 0.95em;
+      color: #c8d8e0;
+      margin-bottom: 0.6em;
+    }
+
+    .q-scale {
+      display: flex;
+      justify-content: space-between;
+      gap: 0.3em;
+    }
+
+    .q-label {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.3em;
+      cursor: pointer;
+      flex: 1;
+    }
+
+    .q-label input[type="radio"] { accent-color: #e94560; width: 1.1em; height: 1.1em; }
+
+    .q-label span {
+      font-size: 0.8em;
+      color: #7090a0;
+    }
+
+    .q-anchors {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.72em;
+      color: #506070;
+      margin-top: 0.3em;
+    }
+
+    /* ============================================================
+       SCREEN: RESULTS
+    ============================================================ */
+    .result-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.8em;
+      margin: 1.5em 0;
+    }
+
+    .result-item {
+      background: #0f3460;
+      border-radius: 8px;
+      padding: 0.9em 1em;
+      text-align: center;
+    }
+
+    .result-item .r-label {
+      font-size: 0.72em;
+      color: #7090a0;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 0.4em;
+    }
+
+    .result-item .r-value {
+      font-size: 1.3em;
+      font-weight: 700;
+      color: #a8d8ea;
+    }
+
+    .download-note {
+      font-size: 0.82em;
+      color: #506070;
+      text-align: center;
+      margin-top: 0.8em;
+    }
+
+    /* ============================================================
+       RESPONSIVE (game canvas sizing)
+    ============================================================ */
+    @media (min-width: 0px)   { #canvas { width: 150px; height: 300px; } #upcoming { width: 60px; height: 60px; } }
+    @media (min-width: 480px) { #canvas { width: 180px; height: 360px; } #upcoming { width: 72px; height: 72px; } }
+    @media (min-width: 640px) { #canvas { width: 220px; height: 440px; } #upcoming { width: 88px; height: 88px; } }
+    @media (min-width: 800px) { #canvas { width: 260px; height: 520px; } #upcoming { width: 104px; height: 104px; } }
+  </style>
+</head>
+<body>
+
+  <!-- ================================================================
+       SCREEN 1: WELCOME / PARTICIPANT INFO
+  ================================================================ -->
+  <div id="screen-welcome" class="screen">
+    <div class="card">
+      <h1>Tetris</h1>
+      <h2>Flow State Experiment</h2>
+      <p class="subtitle">Adaptive difficulty · Behavioral tracking</p>
+
+      <p>
+        This experiment studies <strong>flow state</strong> during gameplay.
+        The game adapts its speed to keep the challenge matched to your skill level.
+        Your responses and timings are recorded anonymously.
+      </p>
+
+      <div class="form-group">
+        <label for="input-participant">Participant ID</label>
+        <input type="text" id="input-participant" placeholder="e.g. P001" autocomplete="off">
+      </div>
+
+      <div class="form-group">
+        <label for="input-session">Session number</label>
+        <input type="text" id="input-session" placeholder="e.g. 001" value="001">
+      </div>
+
+      <div class="form-group">
+        <label for="input-age">Age</label>
+        <input type="number" id="input-age" placeholder="e.g. 24" min="10" max="99">
+      </div>
+
+      <div class="form-group">
+        <label for="input-handedness">Dominant hand</label>
+        <select id="input-handedness">
+          <option value="right">Right</option>
+          <option value="left">Left</option>
+          <option value="both">Both / Ambidextrous</option>
+        </select>
+      </div>
+
+      <button id="btn-start-instructions" class="btn btn-primary" style="margin-top:0.5em; width:100%;">
+        Continue →
+      </button>
+    </div>
+  </div>
+
+  <!-- ================================================================
+       SCREEN 2: INSTRUCTIONS
+  ================================================================ -->
+  <div id="screen-instructions" class="screen">
+    <div class="card">
+      <h1>How to Play</h1>
+
+      <div class="instruction-grid">
+        <div class="instruction-item"><span class="key">←  →</span> Move piece</div>
+        <div class="instruction-item"><span class="key">↑</span> Rotate piece</div>
+        <div class="instruction-item"><span class="key">↓</span> Drop faster</div>
+        <div class="instruction-item"><span class="key">ESC</span> End game</div>
+        <div class="instruction-item" style="grid-column:1/-1;"><span class="key">Space</span> Start / restart after game over</div>
+      </div>
+
+      <div class="adaptive-note">
+        <strong>Adaptive difficulty:</strong> The drop speed adjusts automatically.
+        Clearing lines makes the game faster; topping out makes it a bit slower.
+        The goal is to keep you in the <em>flow zone</em> — challenged but not overwhelmed.
+      </div>
+
+      <p style="font-size:0.88em; color:#7090a0;">
+        After the session ends you will answer 5 short questions.
+        The full game session typically lasts <strong>5–10 minutes</strong>.
+      </p>
+
+      <button id="btn-go-game" class="btn btn-primary" style="margin-top:0.5em; width:100%;">
+        Start Experiment →
+      </button>
+    </div>
+  </div>
+
+  <!-- ================================================================
+       SCREEN 3: GAME
+  ================================================================ -->
+  <div id="screen-game" class="screen">
+
+    <!-- Overlay shown at start / after game-over -->
+    <div id="screen-game-start">
+      <p>Press <span class="press-space">SPACE</span> to play</p>
+      <p style="font-size:0.8em; color:#506070;">ESC ends the current game</p>
+    </div>
+
+    <div id="tetris-wrap">
+      <canvas id="canvas">
+        Your browser does not support &lt;canvas&gt;.
+      </canvas>
+
+      <div id="side-panel">
+        <div class="side-box" id="score-box">
+          <div class="label">Score</div>
+          <div class="value" id="score">00000</div>
+        </div>
+
+        <div class="side-box" id="rows-box">
+          <div class="label">Lines</div>
+          <div class="value" id="rows">0</div>
+        </div>
+
+        <div class="side-box" id="level-box">
+          <div class="label">Diff. Level</div>
+          <div class="value" id="diff-level">0</div>
+        </div>
+
+        <div class="side-box">
+          <div class="label">Next</div>
+          <canvas id="upcoming"></canvas>
+        </div>
+
+        <div id="difficulty-bar-wrap">
+          <div id="difficulty-label">Speed</div>
+          <div id="difficulty-bar-bg">
+            <div id="difficulty-bar"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================================================================
+       SCREEN 4: FLOW QUESTIONNAIRE
+  ================================================================ -->
+  <div id="screen-questionnaire" class="screen">
+    <div class="card" style="max-width:620px;">
+      <h1>Quick Questions</h1>
+      <h2>How did you feel during the game?</h2>
+      <p style="font-size:0.85em; color:#7090a0; margin-bottom:1.5em;">
+        Rate each statement from 1 (strongly disagree) to 7 (strongly agree).
+      </p>
+
+      <div id="questionnaire-items"></div>
+
+      <button id="btn-submit-questionnaire" class="btn btn-primary" style="width:100%; margin-top:0.5em;">
+        Submit &amp; See Results →
+      </button>
+    </div>
+  </div>
+
+  <!-- ================================================================
+       SCREEN 5: RESULTS + DOWNLOAD
+  ================================================================ -->
+  <div id="screen-results" class="screen">
+    <div class="card">
+      <h1>Session Complete</h1>
+      <h2>Thank you, <span id="result-participant"></span>!</h2>
+
+      <div class="result-grid">
+        <div class="result-item">
+          <div class="r-label">Pieces placed</div>
+          <div class="r-value" id="result-trials">—</div>
+        </div>
+        <div class="result-item">
+          <div class="r-label">Lines cleared</div>
+          <div class="r-value" id="result-lines">—</div>
+        </div>
+        <div class="result-item">
+          <div class="r-label">Mean reaction time</div>
+          <div class="r-value" id="result-rt">—</div>
+        </div>
+        <div class="result-item">
+          <div class="r-label">Final difficulty level</div>
+          <div class="r-value" id="result-level">—</div>
+        </div>
+        <div class="result-item" style="grid-column:1/-1;">
+          <div class="r-label">Flow score (1–7)</div>
+          <div class="r-value" id="result-flow">—</div>
+        </div>
+      </div>
+
+      <button id="btn-download" class="btn btn-primary" style="width:100%;">
+        ⬇  Download Data (CSV + JSON)
+      </button>
+      <p class="download-note">
+        Downloads three files: <em>trials CSV</em> (Pavlovia compatible),
+        <em>events CSV</em> (raw keypress log), and <em>Pavlovia JSON</em>.
+      </p>
+    </div>
+  </div>
+
+  <!-- Live difficulty-bar updater (tiny, runs in rAF alongside game) -->
+  <script>
+    // Patch difficulty bar and level display once game is running.
+    // Called from tetris-experiment.js via updateDiffBar().
+    function updateDiffBar(speed, level) {
+      var minS = 0.07, maxS = 1.20;
+      var pct  = ((maxS - speed) / (maxS - minS)) * 100;
+      var bar  = document.getElementById('difficulty-bar');
+      if (bar) bar.style.width = Math.max(2, Math.min(100, pct)) + '%';
+      var lv   = document.getElementById('diff-level');
+      if (lv) lv.textContent = level;
+    }
+  </script>
+
+  <script src="tetris-experiment.js"></script>
+
+  <!-- Patch drop() to also refresh the difficulty bar after staircase steps -->
+  <script>
+    var _origDrop = drop;
+    drop = function() {
+      _origDrop();
+      if (typeof staircase !== 'undefined') {
+        updateDiffBar(staircase.currentSpeed, staircase.difficultyLevel);
+      }
+    };
+  </script>
+
+</body>
+</html>
